@@ -10,6 +10,8 @@ An 8-bit, browser-based football game in the style of classic console football: 
 - 17-game season with standings, playoff seeding, and a 14-team playoff
 - Play or sim each game; season saves in your browser
 
+On defense, get your player under a thrown ball and press Z (A on a gamepad) to jump for the interception, then run it back yourself; pick-sixes count.
+
 Open `index.html` in a browser to play. Keyboard: arrows to move, Z/Space to snap/throw/dive, X/Shift to switch receiver or defender, Enter to pause, M to mute.
 
 Gamepad (Xbox, PlayStation, Switch Pro and other standard controllers): stick or D-pad to move, A to snap/throw/dive, B or X to switch, Start to pause, Select to mute. The D-pad and A button also navigate the menus.

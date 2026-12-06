@@ -96,6 +96,7 @@ tr.me td{background:rgba(255,210,63,.16);color:var(--acc)}
   <p><b>ARROWS</b>move · pick play</p><p><b>Z / SPACE</b>snap · throw · dive · confirm</p>
   <p><b>X / SHIFT</b>next receiver · switch defender</p><p><b>ENTER</b>pause · <b>M</b> mute</p>
   <p>Mash <b>Z</b> while running to break tackles.</p><p>On defense, guess the play the offense will call.</p>
+  <p>Ball in the air? Get under it and press <b>Z</b> to jump for the interception, then run it back.</p>
   <p><b>GAMEPAD</b>stick or D-pad move · A snap/throw/dive · B or X switch · START pause · SELECT mute</p><p class="padSt"></p>
  </div>
  <div class="row" style="margin-top:16px"><button id="bQuit">QUIT GAME</button></div>
@@ -204,6 +205,9 @@ const SPR={
  b:["..hhhh..",".hhhhhm.",".hhhhsm.","..hhss..",".tjjjjt.","tjjjjjjt","sjjjjjjs",".jjjjjjs",".jjjjjj.",".pppppp.","pp...pp.","kk....kk","k.....kk","bb....bb"],
  c:["..hhhh..",".hhhhhm.",".hhhhsm.","..hhss..",".tjjjjt.","tjjjjjjt","sjjjjjjs","sjjjjjj.",".jjjjjj.",".pppppp.",".pp...pp","kk....kk","kk.....k","bb....bb"],
  down:["......tjjjhhh.","bkkppjjjjjhhhm","bkkppjjjjjjhsm",".....sjjjs...."]};
+{const HL=["...hhhh.","..hhhhhm","..hhhhsm","...hhss."],UA=[".tjjjjt.",".jjjjjjs",".jjjjjjs","sjjjjjj.","sjjjjjj."],UB=[".tjjjjt.","sjjjjjj.","sjjjjjj.",".jjjjjjs",".jjjjjjs"],
+ L1=[".pppppp.","pp....pp","k......k","k......k","b......b"],L2=[".pppppp.","..pppp..","..kkkk..","..k..kb.","..b....."],L3=[".pppppp.","..pppp..","..kkkk..",".bk..k..",".....b.."];
+ SPR.r0=[...HL,...UA,...L1];SPR.r1=[...HL,...UA,...L2];SPR.r2=[...HL,...UB,...L1];SPR.r3=[...HL,...UB,...L3]}
 const SKIN=['#f1c27d','#c68642','#8d5524','#e0ac69'];
 const cache={};
 function sprite(key,pal,face){const id=key+face+Object.values(pal).join('');if(cache[id])return cache[id];const m=SPR[key],w=m[0].length,h=m.length,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
@@ -265,7 +269,7 @@ function setupPlay(op,dp){const oS=G.poss,dS=other(oS),L=10+G.ballOn,pl=PLAYS[op
  else P.rb.route=fit(pl.path.map(([a,b])=>[L+a,CY+b]));
  P.covF=clamp(.95+(P.dR-P.oR)*.002,.9,1.0);
  if(P.match)for(const q of P.D){q.spd*=1.08;if(q.kind==='DL'||q.kind==='LB')q.shed=1.3}
- P.car=P.qb;P.all=[...P.O,...P.D];
+ P.car=P.qb;P.all=[...P.O,...P.D];P.dir=1;P.atk=P.O;P.chs=P.D;P.ret=false;P.aT=-9;
  P.uO=G.user===oS;P.uD=G.user===dS;if(P.uD)P.ctl=P.D[5];
  G.state='pre';cam.tx=null}
 function snap(){G.state='live';SFX.hut();if(P.match)msg('PLAY MATCH!',1.4)}
@@ -281,16 +285,16 @@ function predict(r,T){let x=r.x,y=r.y,rem=r.spd*.97*T,i=r.ri;const rt=r.route||[
 function pursue(q,c){const d=dist(q,c),tau=Math.min(.7,d/q.spd*.5);goTo(q,c.x+c.vx*tau,c.y+c.vy*tau,P.read?1.03:1)}
 function protectPt(){return P.car||(P.air?{x:P.air.x1,y:P.air.y1}:P.qb)}
 function blockAI(q){if(q.stun>0||q.eng)return;const pr=protectPt();let best=null,bs=1e9;
- for(const d of P.D){if(d.eng||d.shed>0||d.stun>0)continue;const dq=dist(q,d);if(dq>8)continue;const s=dq+dist(d,pr)*.6;if(s<bs){bs=s;best=d}}
- if(!best){if(P.car&&P.car!==P.qb)goTo(q,P.car.x+3,q.y,.8);else{q.dvx=q.dvy=0}return}
+ for(const d of P.chs){if(d.eng||d.shed>0||d.stun>0)continue;const dq=dist(q,d);if(dq>8)continue;const s=dq+dist(d,pr)*.6;if(s<bs){bs=s;best=d}}
+ if(!best){if(P.car&&P.car!==P.qb)goTo(q,P.car.x+3*P.dir,q.y,.8);else{q.dvx=q.dvy=0}return}
  const dx=pr.x-best.x,dy=pr.y-best.y,dd=hyp(dx,dy)||1;goTo(q,best.x+dx/dd*.9,best.y+dy/dd*.9);
  if(dist(q,best)<1.05){q.eng=best;best.eng=q}}
 function unEng(d){const o=d.eng;d.eng=null;if(o){o.eng=null;o.stun=.45}d.shed=1.2}
 function runnerAI(q){let best=0,bs=-1e9;
- for(let a=-80;a<=80;a+=16){const r=a*Math.PI/180,dx=Math.cos(r),dy=Math.sin(r);let s=dx*1.4-Math.abs(a-q.lastA)*.004;const px=q.x+dx*2.5,py=q.y+dy*2.5;
-  for(const d of P.D){if(d.stun>0||d.eng)continue;const dd=hyp(d.x-px,d.y-py);if(dd<5)s-=(5-dd)*(d.x>q.x-1?.55:.25)}
+ for(let a=-80;a<=80;a+=16){const r=a*Math.PI/180,dx=Math.cos(r)*P.dir,dy=Math.sin(r);let s=dx*P.dir*1.4-Math.abs(a-q.lastA)*.004;const px=q.x+dx*2.5,py=q.y+dy*2.5;
+  for(const d of P.chs){if(d.stun>0||d.eng)continue;const dd=hyp(d.x-px,d.y-py);if(dd<5)s-=(5-dd)*((d.x-q.x)*P.dir>-1?.55:.25)}
   const fy=q.y+dy*4;if(fy<1.5||fy>FW-1.5)s-=4;if(s>bs){bs=s;best=a}}
- q.lastA=best;const r=best*Math.PI/180,sp=q.spd*(q.slow>0?.55:1);q.dvx=Math.cos(r)*sp;q.dvy=Math.sin(r)*sp}
+ q.lastA=best;const r=best*Math.PI/180,sp=q.spd*(q.slow>0?.55:1);q.dvx=Math.cos(r)*sp*P.dir;q.dvy=Math.sin(r)*sp}
 function qbAI(q,dt){const L=P.L,drop=P.play.screen?.9:.5;
  if(P.t<drop){goTo(q,L-(P.play.screen?7.5:6),CY,.9);return}
  q.dvx=q.dvy=0;if(P.t<(P.play.screen?.9:1.1))return;
@@ -309,23 +313,33 @@ function throwTo(r){const qb=P.qb;let T=Math.max(.35,dist(qb,r)/BALL),lx=r.x,ly=
  P.air={x0:qb.x,y0:qb.y,x1:lx,y1:ly,t:0,T,tgt:r};P.car=null;P.thrown=true;P.read=true;SFX.throw()}
 function resolveCatch(){const a=P.air;P.air=null;
  if(a.y1<0||a.y1>FW||a.x1>120)return endPlay('inc');
- let ro=null,od=9,dd=9;for(const q of P.O)if(q.kind!=='OL'&&q!==P.qb){const d=hyp(q.x-a.x1,q.y-a.y1);if(d<od){od=d;ro=q}}
- for(const q of P.D)if(q.stun<=0){const d=hyp(q.x-a.x1,q.y-a.y1);if(d<dd)dd=d}
- if(od<1.6){const pi=dd<.8?.03+(.8-dd)*.15:0;const pc=.88-(dd<1.4?(1.4-dd)*.35:0)+(P.oR-P.dR)*.003+(ro===a.tgt?.03:0);
-  if(rnd()<pi)return endPlay('int',a.x1);
+ const jumped=P.uD&&P.t-P.aT<.8;
+ let ro=null,od=9,rd=null,dd=9;for(const q of P.O)if(q.kind!=='OL'&&q!==P.qb){const d=hyp(q.x-a.x1,q.y-a.y1);if(d<od){od=d;ro=q}}
+ for(const q of P.D)if(q.stun<=0||(q===P.ctl&&jumped)){const d=hyp(q.x-a.x1,q.y-a.y1);if(d<dd){dd=d;rd=q}}
+ const me=P.uD&&rd===P.ctl&&dd<1.4,ub=me?.18+(jumped?.3:0):0;
+ if(od<1.6){const pi=(dd<.8?.03+(.8-dd)*.15:0)+ub;const pc=.88-(dd<1.4?(1.4-dd)*.35:0)+(P.oR-P.dR)*.003+(ro===a.tgt?.03:0);
+  if(rnd()<pi)return startReturn(rd,a);
   if(rnd()<pc){P.car=ro;ro.auto=true;ro.ri=99;ro.spd*=.94;ro.x+=(a.x1-ro.x)*.5;ro.y+=(a.y1-ro.y)*.5;SFX.catch();P.caught=true;return}
   return endPlay('inc')}
- if(dd<1&&rnd()<.25)return endPlay('int',a.x1);endPlay('inc')}
+ if(dd<1.3&&rnd()<(dd<1?.25:.1)+ub)return startReturn(rd,a);endPlay('inc')}
+function startReturn(d,a){P.ret=true;P.dir=-1;P.atk=P.D;P.chs=P.O;P.read=true;for(const q of P.all){q.eng=null;q.tcd=0;q.shed=0}
+ d.x+=(a.x1-d.x)*.6;d.y+=(a.y1-d.y)*.6;d.stun=0;d.dive=0;d.jump=0;d.auto=true;d.spd*=.94;P.car=d;P.intX=d.x;
+ if(P.uO){let best=null,bd=1e9;for(const q of P.O){if(q.stun>0)continue;const dd=dist(q,d);if(dd<bd){bd=dd;best=q}}P.ctl=best}else if(P.uD)P.ctl=d;
+ SFX.catch();SFX.bad();rumble(220,.6);msg('INTERCEPTED!',1.4)}
+function retAI(){const c=P.car;
+ for(const q of P.atk){if(q===c||q.stun>0||q.eng)continue;blockAI(q)}
+ if(c!==P.uc&&c.stun<=0)runnerAI(c);
+ for(const q of P.chs){if(q===P.ctl||q.stun>0||q.eng||q.dive>0)continue;pursue(q,c)}}
 
 /* ---------- live play ---------- */
 function live(dt){P.t+=dt;const L=P.L;
  if(P.play.run&&!P.handed&&P.t>=P.play.hand){P.handed=true;P.car=P.rb;P.rb.auto=true;P.rb.spd*=.94;P.handT=P.t}
- for(const q of P.all){q.stun=Math.max(0,q.stun-dt);q.shed=Math.max(0,q.shed-dt);q.tcd=Math.max(0,q.tcd-dt);q.slow=Math.max(0,q.slow-dt);q.dvx=q.dvy=0;if(q.dive>0){q.dive-=dt;if(q.dive<=0){q.dive=0;q.stun=.7}}}
+ for(const q of P.all){q.jump=Math.max(0,(q.jump||0)-dt);q.stun=Math.max(0,q.stun-dt);q.shed=Math.max(0,q.shed-dt);q.tcd=Math.max(0,q.tcd-dt);q.slow=Math.max(0,q.slow-dt);q.dvx=q.dvy=0;if(q.dive>0){q.dive-=dt;if(q.dive<=0){q.dive=0;q.stun=.7}}}
  P.mash=Math.max(0,P.mash-dt*2);
  const car=P.car;
  if(!P.read&&((P.play.run&&(P.t>.55||P.match))||(car&&car!==P.qb)||(car===P.qb&&car.x>L+.3)||P.scramble))P.read=true;
- P.uc=(P.uO&&car&&!(P.play.run&&!P.handed))?car:null;
- offAI(dt);defAI();user();blocks(dt);integrate(dt);
+ P.uc=P.ret?(P.uD?car:null):(P.uO&&car&&!(P.play.run&&!P.handed))?car:null;
+ if(P.ret)retAI();else{offAI(dt);defAI()}user();blocks(dt);integrate(dt);
  if(P.air){P.air.t+=dt;if(P.air.t>=P.air.T)resolveCatch()}
  if(!P.done)checks()}
 function offAI(dt){const L=P.L;
@@ -346,8 +360,8 @@ function defAI(){const c=P.car,a=P.air;
   let deep=null;for(const r of P.elig||[])if((q.y0<CY?r.y<CY+4:r.y>CY-4)&&(!deep||r.x>deep.x))deep=r;
   if(deep)goTo(q,Math.max(P.L+10,deep.x+4),q.y0+(deep.y-q.y0)*.5,.9);else goTo(q,q.x0+1,q.y0,.4)}}
 function user(){const H=k=>K[k]||PAD[k];let ix=(H('r')?1:0)-(H('l')?1:0),iy=(H('d')?1:0)-(H('u')?1:0);if(padAX||padAY){ix=padAX;iy=padAY}const has=ix||iy,n=hyp(ix,iy)||1;
- if(P.uO){const c=P.uc;if(!c)return;
-  if(c===P.qb&&P.play.pass&&!P.thrown){
+ if(P.ret?P.uD:P.uO){const c=P.uc;if(!c)return;
+  if(!P.ret&&c===P.qb&&P.play.pass&&!P.thrown){
    if(KP.b&&P.elig.length){P.tgtI=(P.tgtI+1)%P.elig.length;SFX.move()}
    if(KP.a&&c.x<=P.L+.2){throwTo(P.elig[P.tgtI]);return}
    if(P.t<.45&&!has){c.dvx=-c.spd*.9;return}
@@ -355,21 +369,22 @@ function user(){const H=k=>K[k]||PAD[k];let ix=(H('r')?1:0)-(H('l')?1:0),iy=(H('
   else if(KP.a)P.mash+=1;
   if(has)c.auto=false;
   const sp=c.spd*(c.slow>0?.55:1);
-  if(c.auto){if(c===P.rb&&P.play.run&&c.ri<c.route.length)followRoute(c);else{c.dvx=sp;c.dvy=0}}
+  if(c.auto){if(!P.ret&&c===P.rb&&P.play.run&&c.ri<c.route.length)followRoute(c);else{c.dvx=sp*P.dir;c.dvy=0}}
   else if(has){c.dvx=ix/n*sp;c.dvy=iy/n*sp}
   return}
- if(P.uD){let c=P.ctl;
-  if(KP.b){const tgt=protectPt();let best=null,bd=1e9;for(const d of P.D){if(d===c||d.stun>0)continue;const dd=dist(d,tgt);if(dd<bd){bd=dd;best=d}}if(best){P.ctl=c=best;SFX.move()}}
+ if(P.ret?P.uO:P.uD){let c=P.ctl;if(!c)return;
+  if(KP.b){const tgt=protectPt();let best=null,bd=1e9;for(const d of P.chs){if(d===c||d.stun>0)continue;const dd=dist(d,tgt);if(dd<bd){bd=dd;best=d}}if(best){P.ctl=c=best;SFX.move()}}
   if(c.eng){if(KP.a&&rnd()<.22)unEng(c);return}
   if(c.stun>0)return;
-  if(KP.a&&c.dive<=0){let dx=ix/n,dy=iy/n;const t=protectPt();if(!has){const dd=dist(c,t)||1;dx=(t.x-c.x)/dd;dy=(t.y-c.y)/dd}c.dive=.32;c.vx=dx*c.spd*1.6;c.vy=dy*c.spd*1.6}
+  if(KP.a&&P.air&&!P.ret&&hyp(c.x-P.air.x1,c.y-P.air.y1)<3.5){P.aT=P.t;c.jump=.45;SFX.move()}
+  else if(KP.a&&c.dive<=0){let dx=ix/n,dy=iy/n;const t=protectPt();if(!has){const dd=dist(c,t)||1;dx=(t.x-c.x)/dd;dy=(t.y-c.y)/dd}c.dive=.32;c.vx=dx*c.spd*1.6;c.vy=dy*c.spd*1.6}
   if(c.dive>0){c.dvx=c.vx;c.dvy=c.vy}else if(has){c.dvx=ix/n*c.spd*1.03;c.dvy=iy/n*c.spd*1.03}}}
 function blocks(dt){const pr=protectPt();
- for(const d of P.D){const o=d.eng;if(!o)continue;if(o.eng!==d){d.eng=null;continue}
+ for(const d of P.chs){const o=d.eng;if(!o)continue;if(o.eng!==d){d.eng=null;continue}
   const dx=pr.x-d.x,dy=pr.y-d.y,dd=hyp(dx,dy)||1,push=clamp(.9+(d.str-o.str)*4,.2,2);
   d.vx=dx/dd*push;d.vy=dy/dd*push;d.x+=d.vx*dt;d.y+=d.vy*dt;
   const k=Math.min(1,dt*10);o.x+=(d.x-dx/dd*.9-o.x)*k;o.y+=(d.y-dy/dd*.9-o.y)*k;o.vx=d.vx;o.vy=d.vy;
-  let rate=(d.kind==='DL'?.22:.45)+(P.dR-P.oR)*.007;if(P.match)rate+=3;if(dd<1.5)rate+=.6;if(P.car&&P.car.x>d.x+2.5)rate+=.8;if(d===P.ctl)rate*=.6;
+  let rate=(d.kind==='DL'?.22:.45)+(P.dR-P.oR)*.007;if(P.match)rate+=3;if(dd<1.5)rate+=.6;if(P.car&&(P.car.x-d.x)*P.dir>2.5)rate+=.8;if(d===P.ctl)rate*=.6;
   if(rnd()<rate*dt)unEng(d)}}
 function integrate(dt){const A=P.all;
  for(const q of A){if(q.eng)continue;let k=Math.min(1,dt*(q.dive>0?20:9));if(q.stun>0){q.dvx=q.dvy=0;k=Math.min(1,dt*6)}
@@ -378,27 +393,30 @@ function integrate(dt){const A=P.all;
   for(let j=i+1;j<A.length;j++){const b=A[j];if(b===P.car||b.stun>0||a.eng===b)continue;const dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy;
    if(d2<.49&&d2>1e-6){const d=Math.sqrt(d2),p=(.7-d)/2;if(!a.eng){a.x-=dx/d*p;a.y-=dy/d*p}if(!b.eng){b.x+=dx/d*p;b.y+=dy/d*p}}}}}
 function checks(){const c=P.car;if(!c)return;
- if(c.x>=110)return endPlay('td');
- if(c.y<0||c.y>FW)return endPlay(c.x<=10?'safety':'oob',c.x);
- for(const d of P.D){if(d.stun>0||d.eng||d.tcd>0)continue;if(dist(d,c)<(d.dive>0?1.5:.95)){tackle(d,c);if(P.done)return}}}
+ if(P.ret){if(c.x<=10)return endPlay('pick6');if(c.y<0||c.y>FW)return endPlay('int',c.x)}
+ else{if(c.x>=110)return endPlay('td');if(c.y<0||c.y>FW)return endPlay(c.x<=10?'safety':'oob',c.x)}
+ for(const d of P.chs){if(d.stun>0||d.eng||d.tcd>0)continue;if(dist(d,c)<(d.dive>0?1.5:.95)){tackle(d,c);if(P.done)return}}}
 function tackle(d,c){
  let p=.6+(P.dR-P.oR)*.006+(d.dive>0?.2:0)+(c===P.qb?.22:0)+(P.match?.15:0)-(P.uc===c?Math.min(.22,P.mash*.07):0)-(c.kind==='RB'?.04:0);p=clamp(p,.3,.96);
  if(rnd()<p){d.stun=.6;d.dive=0;c.stun=1.2;c.vx*=.3;c.vy*=.3;SFX.tackle();rumble(180,.8);
+  if(P.ret)return endPlay('int',c.x);
   if(c!==P.qb&&rnd()<.015)return endPlay('fum',c.x);
   if(c.x<=10)return endPlay('safety');
   return endPlay(c===P.qb&&P.play.pass&&c.x<P.L?'sack':'tkl',c.x)}
  d.stun=.8;d.dive=0;d.tcd=1.3;c.slow=.3;SFX.bump();msg('BROKEN TACKLE!',.9)}
 function endPlay(type,x){P.done=true;P.res={type,x};G.state='dead';G.deadT=1.25;SFX.whistle();
  const g=x!=null?Math.round(x-10)-G.ballOn:0;
- P.resText={td:'TOUCHDOWN!',inc:'INCOMPLETE',int:'INTERCEPTED!',fum:'FUMBLE!',safety:'SAFETY!',sack:`SACKED! LOSS OF ${-g}`}[type]||(g>0?`GAIN OF ${g}`:g<0?`LOSS OF ${-g}`:'NO GAIN')}
-function applyResult(){const r=P.res,oS=P.oS,dS=P.dS,stop=['inc','oob','td','int','fum','safety'].includes(r.type);
+ const ry=P.ret&&x!=null?Math.max(0,Math.round(P.intX-x)):0;
+ P.resText={td:'TOUCHDOWN!',pick6:'PICK SIX!',inc:'INCOMPLETE',int:ry>0?`INTERCEPTED! ${ry} YD RETURN`:'INTERCEPTED!',fum:'FUMBLE!',safety:'SAFETY!',sack:`SACKED! LOSS OF ${-g}`}[type]||(g>0?`GAIN OF ${g}`:g<0?`LOSS OF ${-g}`:'NO GAIN')}
+function applyResult(){const r=P.res,oS=P.oS,dS=P.dS,stop=['inc','oob','td','int','fum','safety','pick6'].includes(r.type);
  G.clock=Math.max(0,G.clock-(Math.round(P.t*1.1)+(stop?3:20)));
  let gain=0;if(r.x!=null&&!['int','fum'].includes(r.type)){const nb=clamp(Math.round(r.x-10),1,99);gain=nb-G.ballOn}
  G.log.push({run:!!P.play.run,op:P.op,t:+P.t.toFixed(2),who:(P.car||{}).role,match:P.match,type:r.type,gain:r.type==='td'?100-G.ballOn:gain,poss:oS});
  if(r.type==='td'){G.sc[oS]+=6;const pat=rnd()<.94;if(pat)G.sc[oS]++;SFX.td();return banner('TOUCHDOWN!',`${tm(oS).ab} · EXTRA POINT ${pat?'GOOD':'NO GOOD'}`,3.2,()=>postScore(oS),1)}
+ if(r.type==='pick6'){G.sc[dS]+=6;const pat=rnd()<.94;if(pat)G.sc[dS]++;SFX.td();return banner('PICK SIX!',`${tm(dS).ab} INTERCEPTION RETURN TD · PAT ${pat?'GOOD':'NO GOOD'}`,3.2,()=>postScore(dS),1)}
  if(r.type==='safety'){G.sc[dS]+=2;SFX.sel();return banner('SAFETY!',`${tm(dS).ab} +2`,2.4,()=>{if(G.ot)return over();G.poss=dS;G.ballOn=35;G.down=1;G.toGo=10;afterPlay()})}
  if(r.type==='int'||r.type==='fum'){SFX.bad();const bo=Math.round(r.x-10);G.poss=dS;G.ballOn=bo>=100?20:clamp(100-bo,1,99);G.down=1;G.toGo=Math.min(10,100-G.ballOn);
-  return banner(r.type==='int'?'INTERCEPTED!':'FUMBLE LOST!',`${tm(dS).ab} BALL AT ${spot()}`,2.4,afterPlay)}
+  const ry=r.type==='int'&&P.ret?Math.max(0,Math.round(P.intX-r.x)):0;return banner(r.type==='int'?'INTERCEPTED!':'FUMBLE LOST!',`${ry?ry+' YD RETURN · ':''}${tm(dS).ab} BALL AT ${spot()}`,2.6,afterPlay)}
  G.ballOn+=gain;let head=P.resText;
  if(gain>=G.toGo){G.down=1;G.toGo=Math.min(10,100-G.ballOn);head+=' · FIRST DOWN';SFX.first()}
  else{G.down++;G.toGo-=gain;if(G.down>4){G.poss=dS;G.ballOn=100-G.ballOn;G.down=1;G.toGo=Math.min(10,100-G.ballOn);SFX.bad();return banner('TURNOVER ON DOWNS',`${tm(dS).ab} BALL AT ${spot()}`,2.4,afterPlay)}}
@@ -453,8 +471,8 @@ function drawGuy(q,pal){const x=Math.round(q.x*S-cam.x),y=Math.round(q.y*S-cam.y
  cx.fillStyle='rgba(0,0,0,.3)';cx.fillRect(x-5,y-1,10,3);
  const pp=Object.assign({},pal,{s:q.skin});
  if(q.stun>.25&&q.dive<=0){cx.drawImage(sprite('down',pp,q.face),x-7,y-4);return}
- const sp=hyp(q.vx,q.vy),fr=sp>.6?(Math.floor(q.anim*2)%2?'b':'c'):'a';
- cx.drawImage(sprite(fr,pp,q.face),x-4,y-(q.dive>0?11:14))}
+ const sp=hyp(q.vx,q.vy),f=Math.floor(q.anim*1.6)%4,run=sp>.6,fr=run?'r'+f:'a',bob=run&&f%2?1:0,hop=q.jump>0?Math.round(Math.sin(q.jump/.45*Math.PI)*6):0;
+ cx.drawImage(sprite(fr,pp,q.face),x-4,y-(q.dive>0?11:14)-bob-hop)}
 function drawBall(x,y){cx.fillStyle='#000';cx.fillRect(x-2,y-1,5,4);cx.fillStyle='#8a4a1c';cx.fillRect(x-1,y,3,2);cx.fillStyle='#fff';cx.fillRect(x,y,1,1)}
 function arrow(x,y,col){cx.fillStyle='#000';cx.fillRect(x-3,y-1,7,4);cx.fillStyle=col;cx.fillRect(x-2,y,5,1);cx.fillRect(x-1,y+1,3,1);cx.fillRect(x,y+2,1,1)}
 function camUpdate(dt,snapTo){let tx,ty;
@@ -475,7 +493,7 @@ function drawPlay(){const pO=pals(P.oS),pD=pals(P.dS);
   cx.fillStyle='rgba(0,0,0,.35)';cx.fillRect(sxx(X)-2,syy(Y)-1,4,2);drawBall(sxx(X),syy(Y)-8-Math.round(h));
   cx.strokeStyle='rgba(255,210,63,.5)';cx.strokeRect(sxx(a.x1)-4,syy(a.y1)-3,8,6)}
  const blink=(performance.now()/180|0)%2;
- const me=P.uO?P.uc:P.uD?P.ctl:null;
+ const me=P.uc||P.ctl;
  if(me&&G.state!=='dead'){arrow(sxx(me.x),syy(me.y)-20-(blink?1:0),'#f3f0e4')}
  if(P.uO&&P.uc===P.qb&&P.play.pass&&!P.thrown&&P.elig.length&&P.qb.x<=P.L+.2){const t=P.elig[P.tgtI];arrow(sxx(t.x),syy(t.y)-21,blink?'#ffd23f':'#e4312b')}}
 function drawCall(){const off=G.user===G.poss;cx.fillStyle='rgba(6,22,12,.9)';cx.fillRect(0,13,W,H-13);
