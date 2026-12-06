@@ -1,5 +1,9 @@
 # Pixel Gridiron
 
+### ▶ [PLAY NOW](https://dbreeezy23.github.io/Pixel-Football-/)
+
+Backup link (works without GitHub Pages): [play via raw.githack](https://raw.githack.com/DBreeezy23/Pixel-Football-/main/index.html)
+
 An 8-bit, browser-based football game in the style of classic console football: pick a play from an 8-play book, then run it yourself.
 
 - 32 teams in 2 conferences (AFC, NFC), each with 4 divisions (East, North, South, West)
