@@ -100,6 +100,7 @@ tr.me td{background:rgba(255,210,63,.16);color:var(--acc)}
   <p><b>ARROWS</b>move · pick play</p><p><b>Z / SPACE</b>snap · throw · dive · confirm</p>
   <p><b>X / SHIFT</b>next receiver · switch defender</p><p><b>ENTER</b>pause · <b>M</b> mute</p>
   <p>Mash <b>Z</b> while running to break tackles.</p><p>On defense, guess the play the offense will call.</p>
+  <p>The game clock runs during plays and keeps running after in-bounds tackles. Snap before the yellow play clock hits 0 or take a 5-yard delay of game.</p>
   <p>Ball in the air? Get under it and press <b>Z</b> to jump for the interception, then run it back.</p>
   <p><b>GAMEPAD</b>stick or D-pad move · A snap/throw/dive · B or X switch · START pause · SELECT mute</p><p class="padSt"></p>
  </div>
@@ -225,8 +226,8 @@ const tm=s=>TEAMS[G[s]];
 function spot(){const b=Math.round(G.ballOn);return b===50?'50':b<50?`${tm(G.poss).ab} ${b}`:`${tm(other(G.poss)).ab} ${100-b}`}
 function downStr(){const n=['1ST','2ND','3RD','4TH'][G.down-1];return `${n} & ${G.ballOn+G.toGo>=100?'GOAL':G.toGo}`}
 function clockStr(c=G.clock){c=Math.max(0,Math.ceil(c));return `${c/60|0}:${String(c%60).padStart(2,'0')}`}
-function newGame(h,a,user,playoff,cb){return{home:h,away:a,user,sc:{home:0,away:0},q:1,QL,clock:QL,poss:'away',ballOn:25,down:1,toGo:10,firstRecv:'away',ot:false,playoff,cb,last:'',state:'call',menu:0,log:[],msg:null,st:{home:{rush:0,pass:0,sacks:0,ints:0},away:{rush:0,pass:0,sacks:0,ints:0}}}}
-function banner(text,sub,t,next,big){G.state='banner';G.bn={text,sub,t,T:t,next,big}}
+function newGame(h,a,user,playoff,cb){return{home:h,away:a,user,sc:{home:0,away:0},q:1,QL,clock:QL,poss:'away',ballOn:25,down:1,toGo:10,firstRecv:'away',ot:false,playoff,cb,last:'',state:'call',menu:0,log:[],msg:null,run:false,pc:25,tmw:{},st:{home:{rush:0,pass:0,sacks:0,ints:0},away:{rush:0,pass:0,sacks:0,ints:0}}}}
+function banner(text,sub,t,next,big){G.run=false;G.pc=25;G.tmwStop=false;G.state='banner';G.bn={text,sub,t,T:t,next,big}}
 function kickoff(k){const r=other(k);G.poss=r;G.ballOn=rnd()<.6?25:Math.round(15+rnd()*25);G.down=1;G.toGo=10;if(G.clock>0)G.clock=Math.max(0,G.clock-5);
  banner('KICKOFF',`${tm(r).ab} BALL AT ${spot()}`,1.8,afterPlay)}
 function afterPlay(){P=null;if(G.clock<=0)return endQ();toCall()}
@@ -275,8 +276,10 @@ function setupPlay(op,dp){const oS=G.poss,dS=other(oS),L=10+G.ballOn,pl=PLAYS[op
  if(P.match)for(const q of P.D){q.spd*=1.08;if(q.kind==='DL'||q.kind==='LB')q.shed=1.3}
  P.car=P.qb;P.all=[...P.O,...P.D];P.dir=1;P.atk=P.O;P.chs=P.D;P.ret=false;P.aT=-9;
  P.uO=G.user===oS;P.uD=G.user===dS;if(P.uD)P.ctl=P.D[5];
- G.state='pre';cam.tx=null}
-function snap(){G.state='live';SFX.hut();if(P.match)msg('PLAY MATCH!',1.4)}
+ G.state='pre';cam.tx=null;
+ const diff=G.sc[oS]-G.sc[dS],hurry=G.run&&((G.q>=4&&diff<0&&G.clock<240)||(G.q===2&&G.clock<90)),burn=G.run&&G.q>=4&&diff>0&&G.clock<300;
+ P.snapAt=burn?2:hurry?Math.max(1,G.pc-2):clamp(G.pc-(3+rnd()*12),4,G.pc)}
+function snap(){G.state='live';G.run=true;SFX.hut();if(P.match)msg('PLAY MATCH!',1.4)}
 function msg(t,d=1.2){G.msg={t,d}}
 
 /* ---------- AI helpers ---------- */
@@ -413,7 +416,6 @@ function endPlay(type,x){P.done=true;P.res={type,x};G.state='dead';G.deadT=1.25;
  const ry=P.ret&&x!=null?Math.max(0,Math.round(P.intX-x)):0;
  P.resText={td:'TOUCHDOWN!',pick6:'PICK SIX!',inc:'INCOMPLETE',int:ry>0?`INTERCEPTED! ${ry} YD RETURN`:'INTERCEPTED!',fum:'FUMBLE!',safety:'SAFETY!',sack:`SACKED! LOSS OF ${-g}`}[type]||(g>0?`GAIN OF ${g}`:g<0?`LOSS OF ${-g}`:'NO GAIN')}
 function applyResult(){const r=P.res,oS=P.oS,dS=P.dS,stop=['inc','oob','td','int','fum','safety','pick6'].includes(r.type);
- G.clock=Math.max(0,G.clock-(Math.round(P.t*1.1)+(stop?3:20)));
  let gain=0;if(r.x!=null&&!['int','fum'].includes(r.type)){const nb=clamp(Math.round(r.x-10),1,99);gain=nb-G.ballOn}
  {const yd=r.type==='td'?100-G.ballOn:r.x!=null&&!P.ret?clamp(Math.round(r.x-10),0,100)-G.ballOn:0,so=G.st[oS],sd=G.st[dS];
   if(r.type==='sack')sd.sacks++;else if(r.type==='int'||r.type==='pick6')sd.ints++;else if(r.type!=='inc'){if(P.caught)so.pass+=yd;else so.rush+=yd}}
@@ -426,16 +428,26 @@ function applyResult(){const r=P.res,oS=P.oS,dS=P.dS,stop=['inc','oob','td','int
  G.ballOn+=gain;let head=P.resText;
  if(gain>=G.toGo){G.down=1;G.toGo=Math.min(10,100-G.ballOn);head+=' · FIRST DOWN';SFX.first()}
  else{G.down++;G.toGo-=gain;if(G.down>4){G.poss=dS;G.ballOn=100-G.ballOn;G.down=1;G.toGo=Math.min(10,100-G.ballOn);SFX.bad();return banner('TURNOVER ON DOWNS',`${tm(dS).ab} BALL AT ${spot()}`,2.4,afterPlay)}}
+ G.pc=40;G.run=!G.tmwStop&&(r.type==='tkl'||r.type==='sack'||(r.type==='oob'&&!((G.q===2||G.q>=4)&&G.clock<=120)));G.tmwStop=false;
  G.last=head;afterPlay()}
+
+/* ---------- clocks ---------- */
+const PCR=3.5,LR=2;
+function tickGame(d){if(!G.run||G.clock<=0)return;const b=G.clock;G.clock=Math.max(0,G.clock-d);
+ if((G.q===2||G.q===4)&&b>120&&G.clock<=120&&!G.tmw[G.q]){G.tmw[G.q]=1;G.clock=120;G.run=false;if(G.state==='live')G.tmwStop=true;msg('TWO-MINUTE WARNING',2.5);SFX.whistle()}}
+function tickBetween(dt,rate){G.pc=Math.max(0,G.pc-dt*rate);tickGame(dt*rate);if(G.clock<=0&&G.run){P=null;endQ();return true}return false}
+function delayOfGame(){P=null;const pen=G.ballOn<=10?Math.max(1,Math.floor(G.ballOn/2)):5;G.ballOn-=pen;G.toGo+=pen;SFX.whistle();SFX.bad();
+ banner('DELAY OF GAME',`${tm(G.poss).ab} · ${pen} YARD PENALTY · REPEAT ${['1ST','2ND','3RD','4TH'][G.down-1]} DOWN`,2.4,toCall)}
 
 /* ---------- step ---------- */
 function step(dt){
  if(KP.m){muted=!muted;store.set('pg_mute',muted);syncSnd()}
  if(G.msg){G.msg.d-=dt;if(G.msg.d<=0)G.msg=null}
  switch(G.state){
-  case 'call':callInput();break;
-  case 'pre':P.pre+=dt;if((P.uO&&KP.a&&P.pre>.25)||(!P.uO&&P.pre>(G.user?1:.2)))snap();break;
-  case 'live':if(KP.s&&G.user){G.paused=true;break}live(dt);break;
+  case 'call':if(G.user){if(tickBetween(dt,PCR))break;if(G.pc<=0){if(G.user===G.poss){delayOfGame();break}G.pc=0;confirmCall();break}}callInput();break;
+  case 'pre':{P.pre+=dt;const ff=!P.uO&&P.pre>.5&&G.pc>P.snapAt;if(tickBetween(dt,ff?9:PCR))break;
+   if(P.uO){if(KP.a&&P.pre>.25)snap();else if(G.pc<=0)delayOfGame()}else if(P.pre>(G.user?.9:.2)&&G.pc<=P.snapAt+.05)snap();break}
+  case 'live':if(KP.s&&G.user){G.paused=true;break}tickGame(dt*LR);live(dt);break;
   case 'dead':G.deadT-=dt;live2(dt);if(G.deadT<=0)applyResult();break;
   case 'banner':G.bn.t-=dt;if(G.bn.t<=0||(KP.a&&G.bn.T-G.bn.t>.6)){const n=G.bn.next;G.bn=null;KP.a=false;n()}break;
   case 'over':if(KP.a&&G.cb){const cb=G.cb;cb({hs:G.sc.home,as:G.sc.away,st:G.st})}break}}
@@ -488,7 +500,10 @@ function camUpdate(dt,snapTo){let tx,ty;
 function hud(){cx.fillStyle='#000';cx.fillRect(0,0,W,13);const a=tm('away'),h=tm('home');
  const team=(t,s,x)=>{cx.fillStyle=t.c1;cx.fillRect(x,3,7,7);cx.fillStyle=t.c2;cx.fillRect(x+2,5,3,3);txt(`${t.ab} ${G.sc[s]}`,x+10,3,G.poss===s?'#ffd23f':'#f3f0e4')};
  team(a,'away',3);team(h,'home',82);
- txt(`${G.ot?'OT':'Q'+G.q} ${clockStr()}`,192,3,'#f3f0e4',8,'center');
+ txt(`${G.ot?'OT':'Q'+G.q} ${clockStr()}`,186,3,G.run?'#f3f0e4':'#a9c1b0',8,'center');
+ const act=G.state==='call'||G.state==='pre',pcv=Math.ceil(G.pc),warn=act&&pcv<=5;
+ cx.fillStyle=warn&&(performance.now()/200|0)%2?'#e4312b':'#262626';cx.fillRect(219,1,25,11);cx.strokeStyle='#ffd23f';cx.strokeRect(219.5,1.5,24,10);
+ txt(act?String(pcv).padStart(2,'0'):'--',231,3,warn?'#fff':'#ffd23f',8,'center');
  txt(`${downStr()} ${spot()}`,W-3,3,'#f3f0e4',8,'right')}
 function drawPlay(){const pO=pals(P.oS),pD=pals(P.dS);
  const list=[...P.all].sort((a,b)=>a.y-b.y);
