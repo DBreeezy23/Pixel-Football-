@@ -1,1 +1,11 @@
-# Pixel-Football-
+# Pixel Gridiron
+
+An 8-bit, browser-based football game in the style of classic console football: pick a play from an 8-play book, then run it yourself.
+
+- 32 teams in 2 conferences (AFC, NFC), each with 4 divisions (East, North, South, West)
+- 17-game season with standings, playoff seeding, and a 14-team playoff
+- Play or sim each game; season saves in your browser
+
+Open `index.html` in a browser to play. Controls: arrows to move, Z/Space to snap/throw/dive, X/Shift to switch receiver or defender, Enter to pause, M to mute.
+
+Unofficial fan-made game, not affiliated with or endorsed by the NFL or any team. Team ratings are invented for gameplay.
